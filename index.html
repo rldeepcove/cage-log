@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cage Log</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Cage Log"><meta name="theme-color" content="#1d5e36">
+<meta name="claude:search" content="A pitch-by-pitch tracker for live at-bats in a batting cage. Set up a session with a pitcher and a lineup of hitters with handedness and an optional starting count for every plate appearance, tap pitch location on a strike zone, optionally log velocity and pitch type, and record the result: ball, called strike, swing and miss, foul, ground ball, line drive, fly ball or pop up. Scoreboard-style count, session summaries by pitch type and hitter, and CSV export, like a bullpen or charting app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, used one-handed between pitches in a cage
+   IDEA a pitching chart card on a clipboard plus the ballpark scoreboard count
+   PICTURE the strike zone from the catcher's view, tapped to place each pitch
+   COLOUR turf green field, chalk white, stitch red accent, clay for in-play
+   TYPE Barlow Condensed for scoreboard figures and titles, Barlow for text
+   LAYOUT laptop/tablet: zone left, pitch controls right; phone: matchup, zone, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1411);--ink:light-dark(#111613,#edf2ee);--mut:light-dark(#59625c,#9ba79f);--panel:light-dark(#f1f4f0,#18201b);--line:light-dark(#d6dcd5,#2b352e);--turf:light-dark(#1d5e36,#163f26);--turf2:light-dark(#174d2c,#12341f);--chalk:#f7f7f2;--red:#d42a2a;--clay:#c46a33;--blue:#2f6fd6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.05}
+h2{font-size:clamp(28px,4vw,40px);margin:0 0 6px;text-wrap:balance}
+h3{font-size:22px;margin:0 0 10px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.top{background:var(--turf);color:var(--chalk);padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.brand{display:flex;align-items:center;gap:10px;font:700 26px "Barlow Condensed",sans-serif;margin-right:auto}
+.brand svg{width:30px;height:30px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{color:var(--chalk);text-decoration:none;padding:9px 14px;border-radius:8px;font-weight:600;min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:var(--turf2);box-shadow:inset 0 -3px 0 var(--chalk)}
+.sync{font-size:13px;opacity:.9;white-space:nowrap}
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) 48px}
+.banner{background:light-dark(#fff4e8,#2a1d12);border:1px solid light-dark(#f0cfa9,#5a3a1e);border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;font-size:15px}
+.btn{color:inherit;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 16px;min-height:44px;font-weight:600}
+.btn:hover{border-color:var(--mut)}
+.btn.pri{background:var(--turf);border-color:var(--turf);color:var(--chalk)}
+.btn.warn{color:var(--red)}
+.btn:disabled{opacity:.45;cursor:default}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.mat{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto auto;gap:10px 18px;align-items:center;background:#111a14;color:var(--chalk);border-radius:14px;padding:12px 16px;margin-bottom:14px}
+.who .lbl{display:block;font-size:13px;opacity:.75}
+.who b{font:700 clamp(22px,3vw,30px) "Barlow Condensed",sans-serif;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hand{display:inline-block;font:700 15px "Barlow Condensed",sans-serif;background:var(--chalk);color:#111;border-radius:5px;padding:1px 7px;margin-top:2px}
+.who select{background:transparent;border:0;color:var(--chalk);font:700 clamp(22px,3vw,30px) "Barlow Condensed",sans-serif;max-width:100%;padding:0;min-height:36px}
+.who select option{color:#111}
+.swap{background:none;border:1px solid #fff5;color:var(--chalk);border-radius:6px;font-size:13px;padding:2px 8px;margin-left:6px;min-height:28px}
+.vs{font:700 18px "Barlow Condensed",sans-serif;opacity:.6}
+.count{display:flex;gap:8px}
+.count div,.pc{background:#000;border-radius:8px;padding:4px 10px;text-align:center;min-width:56px}
+.count span,.pc span{display:block;font-size:12px;opacity:.75}
+.count b,.pc b{font:700 40px/1 "Barlow Condensed",sans-serif;color:#ffd84a;font-variant-numeric:tabular-nums}
+.pc b{color:var(--chalk)}
+.board{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:780px){.board{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
+.zonebox{background:var(--turf);border-radius:14px;padding:8px;position:relative;touch-action:manipulation}
+.zonebox svg{display:block;width:100%;height:auto;max-height:68vh;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.zbar{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--chalk);font-size:14px;padding:4px 6px 0;flex-wrap:wrap}
+.zbar button{background:none;border:1px solid #fff6;color:var(--chalk);border-radius:8px;padding:6px 10px;min-height:36px;font-size:14px}
+.ctl{display:flex;flex-direction:column;gap:14px}
+.grp>span{display:block;font-size:14px;color:var(--mut);font-weight:600;margin-bottom:6px}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.chip{border:2px solid var(--line);background:var(--bg);border-radius:10px;min-height:48px;padding:6px 8px;font-weight:600;display:flex;align-items:center;gap:8px;justify-content:center;text-align:center;line-height:1.1}
+.chip i{width:12px;height:12px;border-radius:50%;flex:none}
+.chip[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.chip small{display:block;font-size:12px;font-weight:500;opacity:.75}
+.velo{display:flex;gap:8px;align-items:center}
+.velo input{width:110px;font:700 30px "Barlow Condensed",sans-serif;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:4px;min-height:52px}
+.velo .btn{min-width:52px;font-size:20px;padding:6px}
+.velo .u{color:var(--mut);font-weight:600}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.res button{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:56px;font-weight:600;padding:6px;display:flex;align-items:center;justify-content:center;gap:7px;line-height:1.1}
+.res button:active{transform:scale(.97)}
+.res button i{width:11px;height:11px;border-radius:50%;flex:none}
+.res .k{font-size:12px;color:var(--mut);font-weight:500}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.shake{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media(prefers-reduced-motion:reduce){.shake{animation:none;outline:3px solid var(--red)}}
+.recent{margin-top:16px}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.log li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px}
+.log .n{font:700 20px "Barlow Condensed",sans-serif;color:var(--mut)}
+.log .end{font:700 16px "Barlow Condensed",sans-serif;background:var(--ink);color:var(--bg);border-radius:5px;padding:1px 7px;white-space:nowrap}
+.mut{color:var(--mut)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111a14;color:var(--chalk);padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:92vw}
+.toast.on{opacity:1}
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}}
+label.f{display:block;margin-bottom:12px;font-weight:600;font-size:15px}
+label.f input,label.f select{display:block;width:100%;margin-top:4px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;font-size:16px;min-height:46px;font-weight:400}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.seg .chip{min-height:44px;flex:1 1 70px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600}
+.check input{width:22px;height:22px;accent-color:var(--turf)}
+.cards{display:grid;gap:10px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.card .t{flex:1 1 220px}
+.card .t b{font:700 22px "Barlow Condensed",sans-serif}
+.card .acts .btn{padding:8px 12px}
+.order{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--turf);color:var(--chalk);font-size:13px;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:14px 0}
+.tile{border-top:3px solid var(--ink);padding:8px 2px}
+.tile b{font:700 clamp(30px,4vw,40px)/1 "Barlow Condensed",sans-serif;display:block;white-space:nowrap}
+.tile span{font-size:14px;color:var(--mut)}
+.sumgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+@media(min-width:900px){.sumgrid{grid-template-columns:minmax(300px,.8fr) minmax(0,1.2fr)}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:13px;color:var(--mut);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+td.l,th.l{text-align:left}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.empty{text-align:center;padding:40px 16px}
+textarea{width:100%;min-height:160px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px}
+section+section{margin-top:26px}
+@media(max-width:600px){
+.mat{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+.vs{display:none}
+.count{grid-column:1}.pc{justify-self:end}
+.res{grid-template-columns:repeat(2,minmax(0,1fr))}
+table{font-size:13px}th,td{padding:6px 5px}
+.top{padding-block:6px}nav a{padding:8px 10px}
+}
+</style></head><body>
+<header class="top">
+<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#f7f7f2"/><path d="M7 6c4 5 4 15 0 20M25 6c-4 5-4 15 0 20" fill="none" stroke="#d42a2a" stroke-width="2" stroke-dasharray="2 2"/></svg>Cage Log</div>
+<nav><a href="#live">Live</a><a href="#summary">Summary</a><a href="#sessions">Sessions</a><a href="#roster">Roster</a></nav>
+<span class="sync" id="sync">Saved on this device</span>
+</header>
+<main class="wrap" id="app"><p class="mut">Loading…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mkid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtDate=s=>{const [y,m,d]=String(s).split('-').map(Number);return y?new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'}):s};
+const TYPES={FF:['4-seam','#d42a2a'],SI:['Sinker','#e8833a'],FC:['Cutter','#8a5a3c'],SL:['Slider','#2f6fd6'],SW:['Sweeper','#16a3b8'],CU:['Curve','#7b4cc9'],CH:['Change','#2e9a52'],FS:['Splitter','#c2489a'],KN:['Knuckle','#7c8580']};
+const RES={B:['Ball','b','#8b948e'],CS:['Called strike','c','#2f6fd6'],HBP:['Hit by pitch','h','#7b4cc9'],SS:['Swing & miss','s','#d42a2a'],F:['Foul','f','#e0a020'],GB:['Ground ball','g','#8a5a3c'],LD:['Line drive','l','#2e9a52'],FB:['Fly ball','y','#16a3b8'],PU:['Pop up','p','#c2489a']};
+const GROUPS=[['Take',['B','CS','HBP']],['Swing',['SS','F']],['In play',['GB','LD','FB','PU']]];
+const INPLAY=['GB','LD','FB','PU'],SWING=['SS','F',...INPLAY];
+const ENDL={K:'K swinging',Kc:'K looking',BB:'Walk',HBP:'HBP',GB:'Ground ball',LD:'Line drive',FB:'Fly ball',PU:'Pop up'};
+const LS='cagelog.v1',PREF='cagelog.pref',KINDS=['players','sessions','pitches'];
+const blank=()=>({players:[],sessions:[],pitches:[],dead:[]});
+let S=blank(),P={act:null,sum:null,view:'catcher'},demo=false,db=null,me=null;
+let pend={x:null,y:null,type:null,velo:'',vt:false},sumF={side:'all',color:'type'},rf=null,nd=null,confirmDel=null,dl=null;
+try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j)S=Object.assign(blank(),j)}catch(e){}
+try{Object.assign(P,JSON.parse(localStorage.getItem(PREF)||'{}'))}catch(e){}
+const saveLocal=()=>{if(demo)return;try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+const savePref=()=>{if(demo)return;try{localStorage.setItem(PREF,JSON.stringify(P))}catch(e){}};
+const setSync=m=>{$('#sync').textContent=demo?'Sample data, not saved':m==='cloud'?'Saved to your account':m==='err'?'Offline: saved on device, will sync':'Saved on this device'};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),1600)};
+
+/* storage: local copy always, account copy when available */
+const col=k=>db.collection('data/users/'+me+'/lists/'+k);
+const q=[];let busy=false;
+async function flush(){if(busy||!db)return;busy=true;
+ while(q.length){const [op,k,id,o]=q[0];
+  try{const d=col(k).doc(id);if(op==='set')await d.set(JSON.parse(JSON.stringify(o)));else{await d.delete();S.dead=S.dead.filter(x=>x!==k+'/'+id);saveLocal()}q.shift();setSync('cloud')}
+  catch(e){setSync('err');setTimeout(flush,15000);break}}
+ busy=false}
+function put(k,o){o.u=Date.now();const a=S[k],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;saveLocal();if(!demo&&db){q.push(['set',k,o.id,o]);flush()}}
+function del(k,id){S[k]=S[k].filter(x=>x.id!==id);if(demo)return;S.dead.push(k+'/'+id);saveLocal();if(db){q.push(['del',k,id]);flush()}}
+async function connect(){
+ if(!window.claude||!window.claude.use)return;
+ try{
+  const [d,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);if(!d||!u)return;
+  const id=await u.id();if(!id)return;db=d;me=id;
+  const snaps=await Promise.race([Promise.all(KINDS.map(k=>col(k).get())),new Promise((_,r)=>setTimeout(()=>r('timeout'),10000))]);
+  const remote={};KINDS.forEach((k,i)=>remote[k]=snaps[i].docs.map(s=>JSON.parse(JSON.stringify(s.data()))));
+  const any=KINDS.some(k=>remote[k].length);
+  if(demo&&!any){setSync('cloud');return}
+  if(demo){demo=false;S=blank();P.act=null;P.sum=null}
+  const dead=new Set(S.dead);
+  for(const k of KINDS){
+   const m=new Map(S[k].map(o=>[o.id,o])),rm=new Map(remote[k].map(r=>[r.id,r]));
+   for(const r of remote[k]){if(dead.has(k+'/'+r.id))continue;const l=m.get(r.id);if(!l||(r.u||0)>(l.u||0))m.set(r.id,r)}
+   for(const o of m.values()){const r=rm.get(o.id);if(!r||(o.u||0)>(r.u||0))q.push(['set',k,o.id,o])}
+   S[k]=[...m.values()]}
+  S.dead.forEach(x=>{const [k,i]=x.split('/');q.push(['del',k,i])});
+  if(!S.sessions.some(s=>s.id===P.act))P.act=S.sessions.slice().sort(bySes)[0]?.id||null;
+  saveLocal();savePref();setSync('cloud');flush();render();
+ }catch(e){setSync(db?'err':'local')}
+}
+
+/* baseball logic */
+const pl=id=>S.players.find(p=>p.id===id)||{name:'Unknown',bats:'R',throws:'R',arsenal:[]};
+const ses=id=>S.sessions.find(s=>s.id===(id||P.act));
+const bySes=(a,b)=>(b.date+(b.created||0)).localeCompare(a.date+(a.created||0));
+const pitchesOf=sid=>S.pitches.filter(p=>p.sid===sid).sort((a,b)=>a.n-b.n);
+const sideOf=(h,pit,sw)=>h.bats==='S'?(sw||(pit.throws==='R'?'L':'R')):h.bats;
+function step(b,s,r){
+ if(r==='B'){b++;return{b,s,end:b>=4?'BB':null}}
+ if(r==='CS'||r==='SS'){s++;return{b,s,end:s>=3?(r==='CS'?'Kc':'K'):null}}
+ if(r==='F')return{b,s:s<2?s+1:s,end:null};
+ return{b,s,end:r}}
+const CNTS=[];for(let b=0;b<4;b++)for(let s=0;s<3;s++)CNTS.push(b+'-'+s);
+const startCnt=s=>s.opts.cnt||{b:0,s:0},cntTxt=c=>c.b+'-'+c.s,cntOpts=cur=>CNTS.map(c=>`<option value="${c}" ${c===cur?'selected':''}>${c}</option>`).join('');
+function countNow(s){const l=pitchesOf(s.id).filter(p=>p.pa===s.cur.pa),c0=l.length?{b:l[0].b,s:l[0].s}:startCnt(s);let b=c0.b,st=c0.s;for(const p of l){const t=step(b,st,p.res);b=t.b;st=t.s}return{b,s:st}}
+const ZL=-8.5,ZR=8.5,ZB=18,ZT=42,BR=1.45;
+const inZ=p=>Math.abs(p.x)<=ZR+BR&&p.y>=ZB-BR&&p.y<=ZT+BR;
+function zoneNum(p){if(inZ(p)){const c=Math.min(2,Math.max(0,Math.floor((p.x-ZL)/((ZR-ZL)/3)))),r=Math.min(2,Math.max(0,Math.floor((ZT-p.y)/((ZT-ZB)/3))));return r*3+c+1}return p.y>=30?(p.x<0?11:12):(p.x<0?13:14)}
+function commit(r,quiet,ts){
+ const s=ses();if(!s)return;
+ if(s.opts.type&&!pend.type){const g=$('#types');if(g){g.classList.remove('shake');void g.offsetWidth;g.classList.add('shake')}toast('Pick the pitch type first');return}
+ const {b,s:st}=countNow(s),h=pl(s.hitterIds[s.cur.bi]),pit=pl(s.pitcherId),t=step(b,st,r),v=parseFloat(pend.velo),list=pitchesOf(s.id);
+ const p={id:mkid(),sid:s.id,n:(list.length?list[list.length-1].n:0)+1,pa:s.cur.pa,bi:s.cur.bi,bid:h.id,side:sideOf(h,pit,s.cur.sw),b,s:st,res:r,end:t.end,x:pend.x,y:pend.y,type:s.opts.type?pend.type:null,velo:s.opts.velo&&v>0?Math.round(v*10)/10:null,ts:ts||Date.now()};
+ put('pitches',p);
+ if(t.end)s.cur={bi:(s.cur.bi+1)%s.hitterIds.length,pa:s.cur.pa+1};
+ put('sessions',s);
+ pend={x:null,y:null,type:null,velo:'',vt:false};
+ if(!quiet){toast(t.end?`${h.name}: ${ENDL[t.end]} · next up ${pl(s.hitterIds[s.cur.bi]).name}`:`${RES[r][0]} · ${t.b}-${t.s}`);render()}
+}
+function undo(){const s=ses();if(!s)return;const l=pitchesOf(s.id).pop();if(!l)return;del('pitches',l.id);s.cur={bi:l.bi,pa:l.pa,sw:s.cur.bi===l.bi?s.cur.sw:undefined};put('sessions',s);pend={x:l.x,y:l.y,type:l.type,velo:l.velo??'',vt:true};toast('Removed pitch '+l.n+' ('+RES[l.res][0]+')');render()}
+function setBatter(bi){const s=ses();const used=pitchesOf(s.id).some(p=>p.pa===s.cur.pa);s.cur={bi,pa:used?s.cur.pa+1:s.cur.pa};put('sessions',s);render()}
+const lastVelo=(s,t)=>{const l=pitchesOf(s.id).filter(p=>p.velo!=null&&(!t||p.type===t));return l.length?String(l[l.length-1].velo):''};
+
+/* strike zone drawing; coordinates in inches, catcher's view, x+ toward 1B */
+function zoneSVG(list,o){
+ const flip=P.view==='pitcher'?-1:1,X=x=>x*flip,col=p=>o.color==='result'?RES[p.res][2]:(TYPES[p.type]||['','#555'])[1];
+ let g=`<rect x="-22" y="-56" width="44" height="52" fill="none"/>`;
+ if(o.side){const bx=X(o.side==='R'?-1:1);const x0=bx<0?-22:14.5;
+  g+=`<rect x="${x0}" y="-56" width="7.5" height="52" fill="#000" opacity=".16"/><line x1="${bx<0?-14.5:14.5}" y1="-56" x2="${bx<0?-14.5:14.5}" y2="-4" stroke="#f7f7f2" stroke-width=".35" opacity=".7"/><text x="${x0+3.75}" y="-50" fill="#f7f7f2" font-size="2.6" text-anchor="middle" font-family="Barlow Condensed" font-weight="700">${o.side}HH</text>`}
+ g+=`<rect x="${ZL-BR}" y="${-(ZT+BR)}" width="${ZR-ZL+2*BR}" height="${ZT-ZB+2*BR}" fill="none" stroke="#f7f7f2" stroke-width=".25" stroke-dasharray=".8 .8" opacity=".6"/>`;
+ g+=`<rect x="${ZL}" y="${-ZT}" width="${ZR-ZL}" height="${ZT-ZB}" fill="#ffffff" fill-opacity=".07" stroke="#f7f7f2" stroke-width=".55"/>`;
+ for(let i=1;i<3;i++){const x=ZL+i*(ZR-ZL)/3,y=-(ZB+i*(ZT-ZB)/3);g+=`<line x1="${x}" y1="${-ZT}" x2="${x}" y2="${-ZB}" stroke="#f7f7f2" stroke-width=".2" opacity=".5"/><line x1="${ZL}" y1="${y}" x2="${ZR}" y2="${y}" stroke="#f7f7f2" stroke-width=".2" opacity=".5"/>`}
+ g+=`<path d="M-8.5 -8 H8.5 V-6.6 L0 -5 L-8.5 -6.6Z" fill="#f7f7f2"/>`;
+ list.forEach((p,i)=>{if(p.x==null)return;const c=col(p);g+=`<circle cx="${X(p.x)}" cy="${-p.y}" r="${BR}" fill="${c}" stroke="#fff" stroke-width=".3" ${o.fade?'opacity=".9"':''}/>`;if(o.nums)g+=`<text x="${X(p.x)}" y="${-p.y+.65}" font-size="1.8" fill="#fff" text-anchor="middle" font-weight="700" font-family="Barlow">${i+1}</text>`});
+ if(o.pend&&o.pend.x!=null){const x=X(o.pend.x),y=-o.pend.y;g+=`<circle cx="${x}" cy="${y}" r="${BR+.3}" fill="#fff" fill-opacity=".35" stroke="#ffd84a" stroke-width=".5"/><path d="M${x-3.4} ${y}H${x-2}M${x+2} ${y}H${x+3.4}M${x} ${y-3.4}V${y-2}M${x} ${y+2}V${y+3.4}" stroke="#ffd84a" stroke-width=".4"/>`}
+ return `<svg ${o.id?`id="${o.id}"`:''} viewBox="-22 -56 44 52" role="img" aria-label="Strike zone, ${P.view==='pitcher'?'pitcher':'catcher'}'s view">${g}</svg>`}
+
+/* views */
+function liveView(){
+ const s=ses();
+ if(!s)return `<div class="empty panel"><h2>No session running</h2><p class="mut">Set up your roster, then start a session with a pitcher and the hitters facing them.</p><p><a class="btn pri" href="#sessions" style="display:inline-flex;align-items:center;text-decoration:none">Start a session</a></p></div>`;
+ const pit=pl(s.pitcherId),h=pl(s.hitterIds[s.cur.bi]),side=sideOf(h,pit,s.cur.sw),c=countNow(s),all=pitchesOf(s.id),paL=all.filter(p=>p.pa===s.cur.pa);
+ const types=s.opts.types.length?s.opts.types:pit.arsenal;
+ let html=`<div class="mat"><div class="who"><span class="lbl">Pitching</span><b>${esc(pit.name)}</b><span class="hand">${pit.throws}HP</span></div><div class="vs">vs</div>
+ <div class="who"><span class="lbl">Batter ${s.cur.bi+1} of ${s.hitterIds.length} · PA ${s.cur.pa}${cntTxt(startCnt(s))!=='0-0'?' · starts '+cntTxt(startCnt(s)):''}</span><select id="bsel" aria-label="Current batter">${s.hitterIds.map((id,i)=>`<option value="${i}" ${i===s.cur.bi?'selected':''}>${esc(pl(id).name)}</option>`).join('')}</select><span class="hand">${side}HH</span>${h.bats==='S'?`<button class="swap" data-act="sw">Switch: bat ${side==='L'?'R':'L'}</button>`:''}</div>
+ <div class="count"><div><span>Balls</span><b>${c.b}</b></div><div><span>Strikes</span><b>${c.s}</b></div></div><div class="pc"><span>Pitches</span><b>${all.length}</b></div></div>
+ <div class="board"><div class="zonebox">${zoneSVG(paL,{id:'zone',side,nums:true,pend})}
+ <div class="zbar"><span>${P.view==='pitcher'?'Pitcher':'Catcher'}'s view · tap where the pitch crossed</span><span><button data-act="view">Flip view</button> ${pend.x!=null?'<button data-act="clr">Clear spot</button>':''}</span></div></div><div class="ctl">`;
+ if(s.opts.type)html+=`<div class="grp" id="types"><span>Pitch type <span class="mut">(keys 1–${types.length})</span></span><div class="chips">${types.map(t=>`<button class="chip" data-act="type" data-v="${t}" aria-pressed="${pend.type===t}"><i style="background:${TYPES[t][1]}"></i><span>${t}<small>${TYPES[t][0]}</small></span></button>`).join('')}</div></div>`;
+ if(s.opts.velo)html+=`<div class="grp"><span>Velocity <span class="mut">(optional, blank = no reading)</span></span><div class="velo"><button class="btn" data-act="v" data-v="-1" aria-label="Minus 1 mph">−</button><input id="velo" type="number" inputmode="decimal" step="0.1" min="30" max="110" value="${esc(pend.velo)}" placeholder="none" aria-label="Velocity in mph, leave blank if no reading"><button class="btn" data-act="v" data-v="1" aria-label="Plus 1 mph">+</button><span class="u">mph</span><button class="btn" data-act="v" data-v="x" style="font-size:15px">Clear</button></div></div>`;
+ html+=GROUPS.map(([n,rs])=>`<div class="grp"><span>${n}</span><div class="res">${rs.map(r=>`<button data-act="res" data-v="${r}"><i style="background:${RES[r][2]}"></i>${RES[r][0]} <span class="k">${RES[r][1].toUpperCase()}</span></button>`).join('')}</div></div>`).join('');
+ html+=`<div class="acts"><button class="btn" data-act="undo" ${all.length?'':'disabled'}>Undo last pitch</button><button class="btn" data-act="next">Next batter</button><label class="btn" style="display:inline-flex;align-items:center;gap:8px;font-weight:600">PAs start at <select id="scnt" style="border:0;background:transparent;font-weight:700;min-height:30px">${cntOpts(cntTxt(startCnt(s)))}</select></label><a class="btn" href="#summary" style="text-decoration:none;display:inline-flex;align-items:center">Summary</a></div></div></div>`;
+ const rec=all.slice(-8).reverse();
+ html+=`<section class="recent"><h3>Recent pitches</h3>${rec.length?`<ul class="log">${rec.map(p=>`<li><span class="n">${p.n}</span><span>${esc(pl(p.bid).name)} · ${p.b}-${p.s} · ${p.type?`<b>${p.type}</b> `:''}${p.velo!=null?p.velo+' mph · ':''}${RES[p.res][0]}${p.x==null?' <span class="mut">· no location</span>':''}</span>${p.end?`<span class="end">${ENDL[p.end]}</span>`:'<span></span>'}</li>`).join('')}</ul>`:'<p class="mut">Tap the zone, choose type and velo, then tap the result (leave velo blank if you have no reading). The count, strikeouts, walks and the next batter follow automatically.</p>'}</section>`;
+ return html}
+
+function stats(l){
+ const n=l.length,cnt=f=>l.filter(f).length,pct=(a,b)=>b?Math.round(a*100/b)+'%':'–';
+ const str=cnt(p=>p.res!=='B'&&p.res!=='HBP'),sw=cnt(p=>SWING.includes(p.res)),wh=cnt(p=>p.res==='SS'),cs=cnt(p=>p.res==='CS');
+ const loc=l.filter(p=>p.x!=null),oz=loc.filter(p=>!inZ(p)),v=l.map(p=>p.velo).filter(x=>x!=null);
+ return{n,str:pct(str,n),csw:pct(cs+wh,n),whiff:pct(wh,sw),zone:pct(loc.length-oz.length,loc.length),chase:pct(oz.filter(p=>SWING.includes(p.res)).length,oz.length),avg:v.length?(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1):'–',max:v.length?Math.max(...v).toFixed(1):'–',K:cnt(p=>p.end==='K'||p.end==='Kc'),BB:cnt(p=>p.end==='BB'),HBP:cnt(p=>p.end==='HBP'),PA:cnt(p=>p.end),ip:Object.fromEntries(INPLAY.map(r=>[r,cnt(p=>p.res===r)])),bip:cnt(p=>INPLAY.includes(p.res))}}
+
+function summaryView(){
+ const list=S.sessions.slice().sort(bySes);
+ const s=ses(P.sum)||ses()||list[0];
+ if(!s)return `<div class="empty panel"><h2>No sessions yet</h2><p class="mut">Summaries appear here once you've charted some pitches.</p></div>`;
+ const pit=pl(s.pitcherId),all=pitchesOf(s.id),f=all.filter(p=>sumF.side==='all'||p.side===sumF.side),t=stats(f);
+ const used=[...new Set(f.map(p=>p.type).filter(Boolean))].sort((a,b)=>f.filter(p=>p.type===b).length-f.filter(p=>p.type===a).length);
+ let h=`<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between"><div><h2>${esc(pit.name)}: ${t.n} pitches, ${t.str} strikes</h2><p class="mut" style="margin:0">${fmtDate(s.date)} · PAs start ${cntTxt(startCnt(s))} · ${pit.throws}HP vs ${s.hitterIds.map(i=>esc(pl(i).name)).join(', ')}</p></div>
+ <label class="f" style="margin:0;min-width:240px">Session<select id="ssel">${list.map(x=>`<option value="${x.id}" ${x.id===s.id?'selected':''}>${esc(x.date)} · ${esc(pl(x.pitcherId).name)}</option>`).join('')}</select></label></div>
+ <div class="seg" style="max-width:420px;margin-top:12px">${[['all','All hitters'],['L','vs LHH'],['R','vs RHH']].map(([v,l])=>`<button class="chip" data-act="fside" data-v="${v}" aria-pressed="${sumF.side===v}">${l}</button>`).join('')}</div>
+ <div class="tiles">${[[t.str,'Strike %'],[t.csw,'CSW %'],[t.whiff,'Whiff % of swings'],[t.zone,'In zone'],[t.chase,'Chase % out of zone'],[t.K+' / '+t.BB,'K / BB in '+t.PA+' PA'],[t.max,'Max velo'],[t.bip,'Balls in play']].map(([v,l])=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+ <div class="sumgrid"><div><div class="zonebox">${zoneSVG(f,{color:sumF.color})}</div>
+ <div class="seg" style="margin-top:8px">${[['type','Colour by pitch type'],['result','Colour by result']].map(([v,l])=>`<button class="chip" data-act="fcol" data-v="${v}" aria-pressed="${sumF.color===v}">${l}</button>`).join('')}</div>
+ <div class="legend">${(sumF.color==='type'?used.map(k=>[TYPES[k][1],TYPES[k][0]]):Object.values(RES).map(r=>[r[2],r[0]])).map(([c,l])=>`<span><i style="background:${c}"></i>${l}</span>`).join('')}</div></div><div>`;
+ if(used.length)h+=`<h3>By pitch type</h3><div class="scroll"><table><thead><tr><th>Type</th><th>#</th><th>Use</th><th>Avg</th><th>Max</th><th>Str%</th><th>Whiff%</th><th>CSW</th><th>GB</th><th>LD</th><th>FB</th><th>PU</th></tr></thead><tbody>${used.map(k=>{const l=f.filter(p=>p.type===k),x=stats(l);return `<tr><td><span style="color:${TYPES[k][1]}">●</span> ${TYPES[k][0]}</td><td>${x.n}</td><td>${Math.round(x.n*100/f.length)}%</td><td>${x.avg}</td><td>${x.max}</td><td>${x.str}</td><td>${x.whiff}</td><td>${x.csw}</td>${INPLAY.map(r=>`<td>${x.ip[r]}</td>`).join('')}</tr>`}).join('')}</tbody></table></div>`;
+ h+=`<h3 style="margin-top:20px">By hitter</h3><div class="scroll"><table><thead><tr><th>Hitter</th><th>Bats</th><th>PA</th><th>Pit</th><th>K</th><th>BB</th><th>Whiff%</th><th>LD</th><th>Results</th></tr></thead><tbody>${s.hitterIds.map(id=>{const l=f.filter(p=>p.bid===id),x=stats(l),hh=pl(id);if(!l.length&&sumF.side!=='all')return '';return `<tr><td>${esc(hh.name)}</td><td>${hh.bats}</td><td>${x.PA}</td><td>${x.n}</td><td>${x.K}</td><td>${x.BB}</td><td>${x.whiff}</td><td>${x.ip.LD}</td><td class="l">${l.filter(p=>p.end).map(p=>ENDL[p.end]).join(', ')||'–'}</td></tr>`}).join('')}</tbody></table></div>`;
+ h+=`<h3 style="margin-top:20px">Split by batter side</h3><div class="scroll"><table><thead><tr><th>Side</th><th>Pit</th><th>Str%</th><th>Whiff%</th><th>Zone</th><th>Chase</th><th>K</th><th>BB</th></tr></thead><tbody>${['L','R'].map(sd=>{const x=stats(all.filter(p=>p.side===sd));return `<tr><td>vs ${sd}HH</td><td>${x.n}</td><td>${x.str}</td><td>${x.whiff}</td><td>${x.zone}</td><td>${x.chase}</td><td>${x.K}</td><td>${x.BB}</td></tr>`}).join('')}</tbody></table></div></div></div>`;
+ h+=`<section><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><h3 style="margin:0">Pitch log</h3><div class="acts">${dl?'<button class="btn pri" data-act="csv">Download CSV</button>':''}<button class="btn" data-act="copy">Copy CSV</button><button class="btn" data-act="resume" data-v="${s.id}">Open live</button></div></div>
+ <div class="scroll" style="margin-top:8px"><table><thead><tr><th>#</th><th class="l">Batter</th><th>Count</th><th>Type</th><th>Velo</th><th class="l">Result</th><th class="l">PA</th><th>Zone</th><th></th></tr></thead><tbody>${all.slice().reverse().map(p=>`<tr><td>${p.n}</td><td class="l">${esc(pl(p.bid).name)} (${p.side})</td><td>${p.b}-${p.s}</td><td>${p.type||'–'}</td><td>${p.velo??'–'}</td><td class="l"><span style="color:${RES[p.res][2]}">●</span> ${RES[p.res][0]}</td><td class="l">${p.end?ENDL[p.end]:''}</td><td>${p.x!=null?zoneNum(p):'–'}</td><td><button class="btn warn" style="min-height:36px;padding:4px 10px" data-act="delp" data-v="${p.id}">${confirmDel===p.id?'Confirm':'Delete'}</button></td></tr>`).join('')||'<tr><td colspan="9" class="l mut">No pitches yet.</td></tr>'}</tbody></table></div>
+ <details style="margin-top:10px"><summary>Show CSV text</summary><textarea readonly id="csvt">${esc(csv(s))}</textarea></details></section>`;
+ return h}
+
+function csv(s){const pit=pl(s.pitcherId);const rows=[['date','pitcher','p_throws','batter','b_stands','pa','pitch_no','balls','strikes','pitch_type','velo_mph','result','pa_result','plate_x_in','plate_z_in','zone','in_zone','time']];
+ pitchesOf(s.id).forEach(p=>rows.push([s.date,pit.name,pit.throws,pl(p.bid).name,p.side,p.pa,p.n,p.b,p.s,p.type||'',p.velo??'',RES[p.res][0],p.end?ENDL[p.end]:'',p.x??'',p.y??'',p.x!=null?zoneNum(p):'',p.x!=null?(inZ(p)?'Y':'N'):'',new Date(p.ts).toLocaleTimeString()]));
+ return rows.map(r=>r.map(c=>{c=String(c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')).join('\n')}
+
+function sessionsView(){
+ const pitchers=S.players.filter(p=>p.role!=='H'),hitters=S.players.filter(p=>p.role!=='P');
+ if(!nd)nd={date:today(),pitcherId:pitchers[0]?.id||'',hitterIds:[],velo:false,cnt:'0-0',type:true,types:pitchers[0]?.arsenal?.slice()||['FF','SL','CH']};
+ let h=`<div class="two"><div class="panel"><h2>New session</h2>`;
+ if(demo)h+=`<p class="mut">You're looking at sample data. Clear it to build your own roster and sessions.</p><button class="btn pri" data-act="fresh">Clear sample and start</button>`;
+ else if(!pitchers.length||!hitters.length)h+=`<p class="mut">Add at least one pitcher and one hitter to your roster first.</p><a class="btn pri" href="#roster" style="text-decoration:none;display:inline-flex;align-items:center">Go to roster</a>`;
+ else{
+  h+=`<label class="f">Date<input id="ndate" type="date" value="${esc(nd.date)}"></label>
+  <label class="f">Pitcher<select id="npit">${pitchers.map(p=>`<option value="${p.id}" ${p.id===nd.pitcherId?'selected':''}>${esc(p.name)} (${p.throws}HP)</option>`).join('')}</select></label>
+  <div class="grp"><span>Hitters in batting order (tap to add)</span><div class="chips" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${hitters.filter(x=>x.id!==nd.pitcherId).map(x=>{const i=nd.hitterIds.indexOf(x.id);return `<button class="chip" data-act="nh" data-v="${x.id}" aria-pressed="${i>=0}" style="justify-content:flex-start">${i>=0?`<span class="order">${i+1}</span>`:''}${esc(x.name)} <small>Bats ${x.bats}</small></button>`}).join('')}</div></div>
+  <div style="margin-top:12px"><label class="f" style="max-width:220px">Every PA starts at<select id="ncnt">${cntOpts(nd.cnt)}</select></label><label class="check"><input type="checkbox" id="nvelo" ${nd.velo?'checked':''}> Track velocity</label><label class="check"><input type="checkbox" id="ntype" ${nd.type?'checked':''}> Track pitch type</label></div>
+  ${nd.type?`<div class="grp"><span>Pitch types for this session</span><div class="chips">${Object.keys(TYPES).map(t=>`<button class="chip" data-act="nt" data-v="${t}" aria-pressed="${nd.types.includes(t)}"><i style="background:${TYPES[t][1]}"></i>${TYPES[t][0]}</button>`).join('')}</div></div>`:''}
+  <p><button class="btn pri" data-act="start" ${nd.hitterIds.length?'':'disabled'}>Start session</button></p>`}
+ h+=`</div><div><h2>Sessions</h2><div class="cards">${S.sessions.slice().sort(bySes).map(s=>{const l=pitchesOf(s.id),x=stats(l);return `<div class="card"><div class="t"><b>${esc(pl(s.pitcherId).name)}</b> <span class="mut">${fmtDate(s.date)}</span><br><span class="mut">${s.hitterIds.length} hitters · ${l.length} pitches · ${x.str} strikes · ${x.K} K, ${x.BB} BB${P.act===s.id?' · <b>live</b>':''}</span></div><div class="acts"><button class="btn pri" data-act="resume" data-v="${s.id}">Live</button><button class="btn" data-act="sum" data-v="${s.id}">Summary</button><button class="btn warn" data-act="dels" data-v="${s.id}">${confirmDel===s.id?'Confirm delete':'Delete'}</button></div></div>`}).join('')||'<p class="mut">No sessions yet.</p>'}</div></div></div>`;
+ return h}
+
+function rosterView(){
+ if(!rf)rf={name:'',role:'H',throws:'R',bats:'R',arsenal:['FF','SL','CH']};
+ const seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="chip" data-act="rf" data-k="${k}" data-v="${v}" aria-pressed="${rf[k]===v}">${l}</button>`).join('')}</div>`;
+ let h=`<div class="two"><div class="panel"><h2>${rf.id?'Edit player':'Add player'}</h2>
+ <label class="f">Name<input id="rname" value="${esc(rf.name)}" autocomplete="off" placeholder="First Last"></label>
+ <div class="grp"><span>Role</span>${seg('role',[['P','Pitcher'],['H','Hitter'],['B','Both']])}</div>
+ <div class="grp"><span>Throws</span>${seg('throws',[['R','Right'],['L','Left']])}</div>
+ <div class="grp"><span>Bats</span>${seg('bats',[['R','Right'],['L','Left'],['S','Switch']])}</div>
+ ${rf.role!=='H'?`<div class="grp"><span>Arsenal (default pitch types)</span><div class="chips">${Object.keys(TYPES).map(t=>`<button class="chip" data-act="ra" data-v="${t}" aria-pressed="${rf.arsenal.includes(t)}"><i style="background:${TYPES[t][1]}"></i>${TYPES[t][0]}</button>`).join('')}</div></div>`:''}
+ <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="rsave">${rf.id?'Save changes':'Add to roster'}</button>${rf.id?'<button class="btn" data-act="rcancel">Cancel</button>':''}</div></div>
+ <div><h2>Roster</h2>`;
+ const rows=S.players.slice().sort((a,b)=>a.name.localeCompare(b.name));
+ h+=rows.length?`<div class="scroll"><table><thead><tr><th>Name</th><th class="l">Role</th><th>T</th><th>B</th><th class="l">Arsenal</th><th></th></tr></thead><tbody>${rows.map(p=>`<tr><td>${esc(p.name)}</td><td class="l">${{P:'Pitcher',H:'Hitter',B:'Both'}[p.role]}</td><td>${p.throws}</td><td>${p.bats}</td><td class="l">${p.role!=='H'?(p.arsenal||[]).join(' '):'–'}</td><td><button class="btn" style="min-height:36px;padding:4px 10px" data-act="redit" data-v="${p.id}">Edit</button> <button class="btn warn" style="min-height:36px;padding:4px 10px" data-act="rdel" data-v="${p.id}">${confirmDel===p.id?'Confirm':'Remove'}</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">No players yet. Add your pitchers and hitters with their handedness; every session reuses them.</p>';
+ return h+`</div></div>`}
+
+function render(){
+ const v=(location.hash||'#live').slice(1),views={live:liveView,summary:summaryView,sessions:sessionsView,roster:rosterView},fn=views[v]||liveView;
+ document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+(views[v]?v:'live'))&&a.setAttribute('aria-current','page'));
+ $('#app').innerHTML=(demo?`<div class="banner"><span>Sample pitcher, hitters and session to show how it works. Nothing here is saved.</span><button class="btn" data-act="fresh">Clear sample and start my own</button></div>`:'')+fn();
+ setSync(db?'cloud':'local')}
+function fresh(){demo=false;S=blank();P={act:null,sum:null,view:P.view};nd=null;rf=null;pend={x:null,y:null,type:null,velo:'',vt:false};saveLocal();savePref();location.hash='#roster';render()}
+
+/* events */
+const app=$('#app');
+app.addEventListener('pointerdown',e=>{const svg=e.target.closest('#zone');if(!svg)return;e.preventDefault();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=pt.matrixTransform(svg.getScreenCTM().inverse());pend.x=Math.round(Math.max(-22,Math.min(22,m.x*(P.view==='pitcher'?-1:1)))*10)/10;pend.y=Math.round(Math.max(4,Math.min(56,-m.y))*10)/10;render()});
+app.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v,s=ses();
+ if(a!=='delp'&&a!=='dels'&&a!=='rdel')confirmDel=null;
+ if(a==='res')commit(v);
+ else if(a==='type'){pend.type=v;render()}
+ else if(a==='v'){pend.vt=true;if(v==='x')pend.velo='';else{const c=parseFloat(pend.velo)||parseFloat(lastVelo(s,pend.type))||parseFloat(lastVelo(s))||85;pend.velo=String(Math.round((c+(+v))*10)/10)}render()}
+ else if(a==='undo')undo();
+ else if(a==='next')setBatter((s.cur.bi+1)%s.hitterIds.length);
+ else if(a==='sw'){const h=pl(s.hitterIds[s.cur.bi]);s.cur.sw=sideOf(h,pl(s.pitcherId),s.cur.sw)==='L'?'R':'L';put('sessions',s);render()}
+ else if(a==='view'){P.view=P.view==='pitcher'?'catcher':'pitcher';savePref();render()}
+ else if(a==='clr'){pend.x=pend.y=null;render()}
+ else if(a==='fresh')fresh();
+ else if(a==='fside'){sumF.side=v;render()}
+ else if(a==='fcol'){sumF.color=v;render()}
+ else if(a==='resume'){P.act=v;savePref();location.hash='#live'}
+ else if(a==='sum'){P.sum=v;savePref();location.hash='#summary'}
+ else if(a==='dels'){if(confirmDel===v){del('sessions',v);pitchesOf(v).forEach(p=>del('pitches',p.id));if(P.act===v)P.act=null;confirmDel=null;savePref()}else confirmDel=v;render()}
+ else if(a==='delp'){if(confirmDel===v){del('pitches',v);confirmDel=null}else confirmDel=v;render()}
+ else if(a==='nh'){const i=nd.hitterIds.indexOf(v);i<0?nd.hitterIds.push(v):nd.hitterIds.splice(i,1);render()}
+ else if(a==='nt'){const i=nd.types.indexOf(v);i<0?nd.types.push(v):nd.types.splice(i,1);nd.types.sort((x,y)=>Object.keys(TYPES).indexOf(x)-Object.keys(TYPES).indexOf(y));render()}
+ else if(a==='start'){if(!nd.hitterIds.length)return;const o={id:mkid(),date:nd.date||today(),pitcherId:nd.pitcherId,hitterIds:nd.hitterIds.slice(),opts:{velo:nd.velo,cnt:{b:+nd.cnt[0],s:+nd.cnt[2]},type:nd.type&&nd.types.length>0,types:nd.types.slice()},cur:{bi:0,pa:1},created:Date.now()};put('sessions',o);P.act=o.id;P.sum=o.id;savePref();nd=null;pend={x:null,y:null,type:null,velo:'',vt:false};location.hash='#live'}
+ else if(a==='rf'){rf[b.dataset.k]=v;render()}
+ else if(a==='ra'){const i=rf.arsenal.indexOf(v);i<0?rf.arsenal.push(v):rf.arsenal.splice(i,1);rf.arsenal.sort((x,y)=>Object.keys(TYPES).indexOf(x)-Object.keys(TYPES).indexOf(y));render()}
+ else if(a==='rsave'){const name=rf.name.trim();if(!name){toast('Enter a name');$('#rname').focus();return}if(demo){const keep={...rf};fresh();rf=keep}put('players',{...rf,name,id:rf.id||mkid()});toast((rf.id?'Saved ':'Added ')+name);rf={name:'',role:rf.role,throws:'R',bats:'R',arsenal:['FF','SL','CH']};nd=null;render();$('#rname')?.focus()}
+ else if(a==='rcancel'){rf=null;render()}
+ else if(a==='redit'){const p=pl(v);rf=JSON.parse(JSON.stringify(p));rf.arsenal=rf.arsenal||[];render();scrollTo({top:0})}
+ else if(a==='rdel'){if(confirmDel===v){del('players',v);confirmDel=null}else confirmDel=v;render()}
+ else if(a==='csv'){const x=ses(P.sum)||s;try{await dl.save({filename:`cage-log-${x.date}-${pl(x.pitcherId).name.replace(/\W+/g,'-')}.csv`,data:csv(x)})}catch(err){if(err&&err.code!=='declined')toast('Download unavailable here. Use Copy CSV.')}}
+ else if(a==='copy'){const t=$('#csvt');try{await navigator.clipboard.writeText(t.value);toast('CSV copied')}catch(err){t.closest('details').open=true;t.select();toast('Select all and copy the text below')}}
+});
+app.addEventListener('input',e=>{const t=e.target;if(t.id==='velo'){pend.velo=t.value;pend.vt=true}else if(t.id==='rname')rf.name=t.value});
+app.addEventListener('change',e=>{const t=e.target,s=ses();
+ if(t.id==='bsel')setBatter(+t.value);
+ else if(t.id==='ssel'){P.sum=t.value;savePref();render()}
+ else if(t.id==='ndate')nd.date=t.value;
+ else if(t.id==='npit'){nd.pitcherId=t.value;nd.hitterIds=nd.hitterIds.filter(x=>x!==t.value);nd.types=(pl(t.value).arsenal||[]).slice();render()}
+ else if(t.id==='nvelo')nd.velo=t.checked;
+ else if(t.id==='ncnt')nd.cnt=t.value;
+ else if(t.id==='scnt'){s.opts.cnt={b:+t.value[0],s:+t.value[2]};put('sessions',s);toast(pitchesOf(s.id).some(p=>p.pa===s.cur.pa)?'Next PA starts at '+t.value:'This PA starts at '+t.value);render()}
+ else if(t.id==='ntype'){nd.type=t.checked;render()}});
+document.addEventListener('keydown',e=>{
+ if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
+ const v=(location.hash||'#live').slice(1),s=ses();if(v!=='live'||!s)return;
+ const k=e.key.toLowerCase(),r=Object.keys(RES).find(x=>RES[x][1]===k);
+ if(r){e.preventDefault();commit(r)}else if(k==='u'){e.preventDefault();undo()}
+ else if(/^[1-9]$/.test(k)&&s.opts.type){const ty=(s.opts.types.length?s.opts.types:pl(s.pitcherId).arsenal)[+k-1];if(ty){pend.type=ty;render()}}});
+addEventListener('hashchange',()=>{confirmDel=null;render();scrollTo({top:0})});
+
+/* sample data when nothing is stored yet */
+function makeDemo(){
+ demo=true;S=blank();const mk=(name,role,throws,bats,ars)=>({id:mkid(),name,role,throws,bats,arsenal:ars||[],u:0});
+ S.players=[mk('Marco Reyes','P','R','R',['FF','SL','CH']),mk('Jace Whitley','P','L','L',['FF','CU','CH']),mk('Diego Alvarez','H','R','R'),mk('Tommy Park','H','R','L'),mk('Eli Brooks','H','R','S'),mk('Nate Ochoa','H','R','R')];
+ const s={id:mkid(),date:today(),pitcherId:S.players[0].id,hitterIds:S.players.slice(2).map(p=>p.id),opts:{velo:true,type:true,types:['FF','SL','CH']},cur:{bi:0,pa:1},created:Date.now()};
+ S.sessions=[s];P.act=s.id;P.sum=s.id;
+ let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,V={FF:[90.5,1.6],SL:[81,1.4],CH:[83.5,1.2]};
+ for(let i=0;i<36;i++){const t=rnd()<.52?'FF':rnd()<.6?'SL':'CH';
+  pend={x:Math.round((rnd()-.5)*30*10)/10,y:Math.round((30+(rnd()-.5)*32)*10)/10,type:t,velo:(V[t][0]+(rnd()-.5)*2*V[t][1]).toFixed(1)};
+  const iz=inZ(pend),r=rnd();
+  commit(iz?(r<.24?'CS':r<.4?'SS':r<.6?'F':r<.7?'GB':r<.8?'LD':r<.9?'FB':'PU'):(r<.62?'B':r<.78?'SS':r<.88?'F':r<.93?'GB':r<.97?'PU':'HBP'),true,Date.now()-(36-i)*45000)}
+ pend={x:null,y:null,type:null,velo:'',vt:false}}
+
+if(!S.players.length&&!S.sessions.length)makeDemo();
+if(!demo&&!ses())P.act=S.sessions.slice().sort(bySes)[0]?.id||null;
+render();
+connect();
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{dl=d;if(d&&location.hash==='#summary')render()}).catch(()=>{});
+}
+</script>
+</body></html>
